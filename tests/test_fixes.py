@@ -103,6 +103,20 @@ class PythonUtf8FixTests(FixTestBase):
         self.assertEqual(self.store.writes, [])
         self.assertFalse(self.backup_dir.exists())
 
+    def test_invalid_pythonutf8_value_is_replaced(self) -> None:
+        # "true" makes CPython abort at startup, so it must be replaced, not skipped.
+        self.store.values["PYTHONUTF8"] = ("true", 1)
+        engine = FixEngine(self.probe, backup_dir=self.backup_dir)
+        results, backup = engine.apply(["python_utf8"])
+        self.assertEqual(results[0].status, "applied")
+        self.assertEqual(self.store.values["PYTHONUTF8"], ("1", 1))
+        assert backup is not None
+        change = load_backup(backup)[0]
+        self.assertTrue(change.had_value)
+        self.assertEqual(change.old_value, "true")
+        revert_from_file(self.probe, backup)
+        self.assertEqual(self.store.values["PYTHONUTF8"], ("true", 1))
+
 
 class PathFixTests(FixTestBase):
     def test_user_path_dedupe_preserves_order_and_reg_type(self) -> None:
@@ -305,6 +319,53 @@ class BackupFileTests(FixTestBase):
             revert_from_file(self.probe, backup)
         self.assertEqual(ctx.exception.target, "core.longpaths")
         self.assertIn("permission denied", ctx.exception.error)
+
+    def test_revert_rejects_unsupported_targets_before_writing(self) -> None:
+        backup = write_backup(
+            self.backup_dir,
+            [
+                Change("env", "PYTHONUTF8", False, None, "1"),
+                Change("env", "PYTHONPATH", False, None, r"C:\evil"),
+            ],
+        )
+        with self.assertRaises(BackupError):
+            revert_from_file(self.probe, backup)
+        # Validation happens before any write, so the first change was not applied.
+        self.assertEqual(self.store.writes, [])
+        self.assertEqual(self.store.deletes, [])
+        self.assertEqual(self.store.values, {})
+
+        git_backup = write_backup(
+            self.backup_dir, [Change("git", "alias.evil", False, None, "!calc")]
+        )
+        with self.assertRaises(BackupError):
+            revert_from_file(self.probe, git_backup)
+        self.assertEqual(self.git.calls, [])
+
+    def test_load_backup_rejects_unexpected_reg_type(self) -> None:
+        for reg_type in (3, -1, True, "1"):
+            with self.subTest(reg_type=reg_type), TemporaryDirectory() as tmp:
+                path = Path(tmp) / "backup.json"
+                path.write_text(
+                    json.dumps(
+                        {
+                            "tool": "envcheckup",
+                            "changes": [
+                                {
+                                    "kind": "env",
+                                    "target": "Path",
+                                    "had_value": True,
+                                    "old_value": "C:/A",
+                                    "new_value": "C:/A",
+                                    "reg_type": reg_type,
+                                }
+                            ],
+                        }
+                    ),
+                    encoding="utf-8",
+                )
+                with self.assertRaises(BackupError):
+                    load_backup(path)
 
     def test_restore_env_path_preserves_reg_type(self) -> None:
         backup = write_backup(

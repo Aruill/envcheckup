@@ -76,14 +76,38 @@ _MESSAGES: dict[str, dict[str, tuple[str, str | None]]] = {
         "en": ("Python UTF-8 mode is enabled ({detail}).", None),
         "zh-CN": ("Python UTF-8 模式已启用（{detail}）。", None),
     },
+    "utf8_env_ok_pending": {
+        "en": ("Python UTF-8 mode is enabled for new terminals ({detail}).", None),
+        "zh-CN": ("Python UTF-8 模式已对新终端启用（{detail}）。", None),
+    },
     "utf8_env_missing": {
         "en": (
             "Python UTF-8 mode is not enabled (PYTHONUTF8 is not set).",
-            "Run `envcheckup --fix` to set PYTHONUTF8=1 for your user account (new terminals only), or set it manually. It prevents GBK-related UnicodeEncodeError in agent output.",
+            "Run `envcheckup --fix` to set PYTHONUTF8=1 for your user account (new terminals only), or set it manually. It prevents GBK-related UnicodeEncodeError in agent output. Legacy scripts that rely on the system code page (GBK) for file I/O may need explicit `encoding=`.",
         ),
         "zh-CN": (
             "Python UTF-8 模式未启用（未设置 PYTHONUTF8）。",
-            "运行 `envcheckup --fix` 可为当前用户设置 PYTHONUTF8=1（仅对新终端生效），也可手动设置；它能避免 GBK 导致的 UnicodeEncodeError。",
+            "运行 `envcheckup --fix` 可为当前用户设置 PYTHONUTF8=1（仅对新终端生效），也可手动设置；它能避免 GBK 导致的 UnicodeEncodeError。依赖系统代码页（GBK）读写文件的旧脚本可能需要显式指定 `encoding=`。",
+        ),
+    },
+    "utf8_env_disabled": {
+        "en": (
+            "Python UTF-8 mode is disabled (PYTHONUTF8=0).",
+            "Run `envcheckup --fix` to set PYTHONUTF8=1 (new terminals only). It prevents GBK-related UnicodeEncodeError in agent output. Legacy scripts that rely on the system code page (GBK) for file I/O may need explicit `encoding=`.",
+        ),
+        "zh-CN": (
+            "Python UTF-8 模式被禁用（PYTHONUTF8=0）。",
+            "运行 `envcheckup --fix` 可设置 PYTHONUTF8=1（仅对新终端生效）；它能避免 GBK 导致的 UnicodeEncodeError。依赖系统代码页（GBK）读写文件的旧脚本可能需要显式指定 `encoding=`。",
+        ),
+    },
+    "utf8_env_invalid": {
+        "en": (
+            "PYTHONUTF8 has an invalid value ({value}); Python refuses to start with this value.",
+            "Only `1` (enable) and `0` (disable) are valid. Run `envcheckup --fix` to set PYTHONUTF8=1, or remove the variable.",
+        ),
+        "zh-CN": (
+            "PYTHONUTF8 的值非法（{value}），Python 会因此无法启动。",
+            "只接受 `1`（启用）或 `0`（禁用）。运行 `envcheckup --fix` 可改为 PYTHONUTF8=1，或删除该变量。",
         ),
     },
     "acp_legacy": {
@@ -336,11 +360,11 @@ _MESSAGES: dict[str, dict[str, tuple[str, str | None]]] = {
     },
     "ca_bundle_missing": {
         "en": (
-            "{var} points to a missing file: {path}.",
+            "{var} does not point to an existing file: {path}.",
             "Fix the path or unset {var}; TLS requests from Python/Node tools may fail while it is set.",
         ),
         "zh-CN": (
-            "{var} 指向的文件不存在：{path}。",
+            "{var} 未指向存在的文件：{path}。",
             "请修正路径或取消 {var}；只要它存在，Python/Node 工具的 TLS 请求可能失败。",
         ),
     },

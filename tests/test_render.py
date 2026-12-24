@@ -128,6 +128,59 @@ class TextRenderTests(unittest.TestCase):
             text,
         )
 
+    def test_control_characters_are_sanitized(self) -> None:
+        findings = [
+            Finding(
+                "agents",
+                "mcp_entry_invalid",
+                "warn",
+                {
+                    "agent": "Claude Code",
+                    "path": "~/.claude.json",
+                    "count": 1,
+                    "names": "evil\x1b[31m\n  [OK] fake",
+                },
+            )
+        ]
+        context = {
+            "os": "Windows\x1b]0;owned\x07",
+            "python": "3.13.17",
+            "terminal": "wt\n[OK] fake",
+        }
+        text = render.render_text(findings, context, "en", color=False)
+        for ch in ("\x1b", "\x07"):
+            self.assertNotIn(ch, text)
+        self.assertIn("evil [31m", text)
+        lines = text.splitlines()
+        self.assertFalse(any(line.startswith("  [OK] fake") for line in lines))
+
+        backup = "C:/b\x1b]52;c;ZQ==\x07.json"
+        results = [
+            FixResult(
+                "python_utf8",
+                "fix_applied",
+                {"desc_code": "fixdesc_python_utf8", "desc_params": {}},
+                "applied",
+            )
+        ]
+        fixed = render.render_text(
+            findings,
+            context,
+            "en",
+            fix_results=results,
+            backup_path=backup,
+            fix_attempted=True,
+        )
+        self.assertNotIn("\x1b", fixed)
+        self.assertNotIn("\x07", fixed)
+
+        reverted = render.render_revert_text(
+            [RevertResult("env", "PYTHONUTF8\x1b[31m", "removed")], backup, "en"
+        )
+        self.assertNotIn("\x1b", reverted)
+        self.assertNotIn("\x07", reverted)
+        self.assertIn("environment variable PYTHONUTF8 [31m", reverted)
+
 
 class JsonRenderTests(unittest.TestCase):
     def test_json_report_structure(self) -> None:

@@ -104,11 +104,57 @@ class SystemAndEncodingTests(unittest.TestCase):
             self.assertEqual(codes(findings), {"utf8_env_ok"})
             self.assertIsNone(findings[0].fix_id)
 
-    def test_encoding_falsy_value_is_missing(self) -> None:
+    def test_encoding_zero_is_disabled_and_empty_is_missing(self) -> None:
         with TemporaryDirectory() as tmp:
             probe = make_probe(Path(tmp), env={"PYTHONUTF8": "0"})
             probe.system_acp = lambda: 65001  # type: ignore[method-assign]
-            self.assertIn("utf8_env_missing", codes(checks.check_encoding(probe)))
+            findings = checks.check_encoding(probe)
+            disabled = by_code(findings, "utf8_env_disabled")[0]
+            self.assertEqual(disabled.severity, "warn")
+            self.assertEqual(disabled.fix_id, "python_utf8")
+
+            probe = make_probe(Path(tmp), env={"PYTHONUTF8": ""})
+            probe.system_acp = lambda: 65001  # type: ignore[method-assign]
+            findings = checks.check_encoding(probe)
+            self.assertIn("utf8_env_missing", codes(findings))
+
+    def test_encoding_invalid_pythonutf8_value_is_fail(self) -> None:
+        # CPython aborts startup for any non-empty value other than "0" or "1".
+        for value in ("true", "yes", " 1", "01", "false", "2"):
+            with self.subTest(value=value), TemporaryDirectory() as tmp:
+                probe = make_probe(Path(tmp), env={"PYTHONUTF8": value})
+                probe.system_acp = lambda: 65001  # type: ignore[method-assign]
+                findings = checks.check_encoding(probe)
+                invalid = by_code(findings, "utf8_env_invalid")[0]
+                self.assertEqual(invalid.severity, "fail")
+                self.assertEqual(invalid.fix_id, "python_utf8")
+                self.assertEqual(invalid.params["value"], value[:32])
+                self.assertNotIn("utf8_env_ok", codes(findings))
+
+    def test_encoding_persisted_user_value_is_considered_on_windows(self) -> None:
+        with TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            store = MemoryStore({"PYTHONUTF8": ("1", 1)})
+            probe = make_probe(tmp_path, env={}, store=store)
+            probe.system_acp = lambda: 65001  # type: ignore[method-assign]
+            findings = checks.check_encoding(probe)
+            ok = by_code(findings, "utf8_env_ok_pending")[0]
+            self.assertEqual(ok.severity, "ok")
+            self.assertIsNone(ok.fix_id)
+
+            store = MemoryStore({"PYTHONUTF8": ("0", 1)})
+            probe = make_probe(tmp_path, env={}, store=store)
+            probe.system_acp = lambda: 65001  # type: ignore[method-assign]
+            self.assertIn("utf8_env_disabled", codes(checks.check_encoding(probe)))
+
+            # A persisted invalid value breaks new terminals even if this shell overrides it.
+            store = MemoryStore({"PYTHONUTF8": ("true", 1)})
+            probe = make_probe(tmp_path, env={"PYTHONUTF8": "1"}, store=store)
+            probe.system_acp = lambda: 65001  # type: ignore[method-assign]
+            findings = checks.check_encoding(probe)
+            invalid = by_code(findings, "utf8_env_invalid")[0]
+            self.assertEqual(invalid.severity, "fail")
+            self.assertEqual(invalid.params["value"], "true")
 
     def test_encoding_posix_locale(self) -> None:
         with TemporaryDirectory() as tmp:
@@ -135,7 +181,7 @@ class SystemAndEncodingTests(unittest.TestCase):
             self.assertEqual(warned.params["value"], "gbk")
             self.assertIsNone(warned.fix_id)
 
-            for value in ("utf-8", "UTF-8:replace", "utf8"):
+            for value in ("utf-8", "UTF-8:replace", "utf8", ":replace"):
                 probe = make_probe(Path(tmp), env={"PYTHONUTF8": "1", "PYTHONIOENCODING": value})
                 probe.system_acp = lambda: 65001  # type: ignore[method-assign]
                 self.assertNotIn("pythonioencoding_non_utf8", codes(checks.check_encoding(probe)))
@@ -401,6 +447,18 @@ class ProxyTests(unittest.TestCase):
             self.assertEqual(bad.params["var"], "NODE_EXTRA_CA_CERTS")
             self.assertIn("missing.pem", bad.params["path"])
 
+            # A directory is not a usable CA bundle file.
+            directory = tmp_path / "cert-dir"
+            directory.mkdir()
+            probe = make_probe(
+                tmp_path, platform_name="linux", env={"CURL_CA_BUNDLE": str(directory)}
+            )
+            findings = checks.check_proxy(probe)
+            self.assertEqual(
+                by_code(findings, "ca_bundle_missing")[0].params["var"], "CURL_CA_BUNDLE"
+            )
+            self.assertNotIn("ca_bundle_ok", codes(findings))
+
     def test_no_proxy_variables(self) -> None:
         with TemporaryDirectory() as tmp:
             probe = make_probe(Path(tmp), platform_name="linux", env={})
@@ -433,6 +491,8 @@ class ProxyTests(unittest.TestCase):
                 "example.com,localhost:3000",
                 "127.0.0.1,example.com",
                 "[::1]:8080",
+                ".localhost",
+                "*.localhost",
             ):
                 probe = make_probe(
                     Path(tmp), platform_name="linux", env={**base, "NO_PROXY": value}

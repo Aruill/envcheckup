@@ -46,7 +46,7 @@ pipx install .
 ### 从 GitHub Release 的 wheel 安装
 
 ```powershell
-py -m pip install https://github.com/Aruill/envcheckup/releases/download/v0.2.0/envcheckup-0.2.0-py3-none-any.whl
+py -m pip install https://github.com/Aruill/envcheckup/releases/download/v0.2.1/envcheckup-0.2.1-py3-none-any.whl
 ```
 
 PyPI 发布正在计划中；在此之前请使用上面的源码安装或 wheel 安装。
@@ -68,7 +68,7 @@ envcheckup --list-checks
 以下为 Windows 11 + Python 3.13 的真实输出（为简洁删除了部分行）：
 
 ```text
-envcheckup 0.2.0 | AI 编程 Agent 开发环境体检
+envcheckup 0.2.1 | AI 编程 Agent 开发环境体检
 系统: Windows-11-10.0.26300-SP0 | Python: 3.13.17 | 终端: Windows console
 
   [警告] system    控制台输出代码页是 936，不是 UTF-8。
@@ -132,6 +132,7 @@ envcheckup 0.2.0 | AI 编程 Agent 开发环境体检
 - 绝不打印 token、API 密钥、代理密码、环境变量值或配置文件内容。
 - 代理 URL 以脱敏形式展示，例如 `HTTPS_PROXY=http://***@proxy.local:8080`，不显示路径与查询参数。
 - MCP 检查只报告服务器名称以及 `command` / `url` 是否存在，不显示具体值。
+- 文本输出会替换不可信值（MCP 服务器名、路径、Git 身份等）中的控制字符，防止终端转义序列注入或伪造输出行。
 - 报告会包含系统版本、工具版本、Git 身份和文件路径；公开发到 issue 前请先自行检查。
 
 ## 命令行参数
@@ -166,7 +167,7 @@ envcheckup 0.2.0 | AI 编程 Agent 开发环境体检
 ```json
 {
   "tool": "envcheckup",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "generated_at": "2026-12-25T01:45:00Z",
   "language": "zh-CN",
   "context": {
@@ -222,10 +223,16 @@ macOS / Linux 下把 `.venv\Scripts\python` 换成 `.venv/bin/python`。
 诊断功能可以。PowerShell 执行策略、Windows 代码页、长路径以及用户 `Path` 检查/修复仅适用于 Windows；在 macOS 与 Linux 上这些会被跳过或提示不适用。
 
 **为什么要设置 `PYTHONUTF8=1`？**
-Python 的 UTF-8 模式（PEP 540）让 Python 对文件和标准 I/O 使用 UTF-8，而不是 Windows 旧代码页（如 GBK），从而避免 Agent 工具输出中文或 emoji 时出现 `UnicodeEncodeError`。
+Python 的 UTF-8 模式（PEP 540）让 Python 对文件和标准 I/O 使用 UTF-8，而不是 Windows 旧代码页（如 GBK），从而避免 Agent 工具输出中文或 emoji 时出现 `UnicodeEncodeError`。注意它同时会改变文本文件 `open()` 的默认编码：依赖系统代码页（GBK）读写文件的旧脚本可能需要显式指定 `encoding=`；可以用 `envcheckup --revert` 撤销该改动。
+
+**设了 `PYTHONUTF8=true` 之后 Python 启动不了？**
+CPython 只接受 `1` 和 `0`；其他任何非空值（包括 `true`、`yes`、` 1`）都会让 Python 在启动时直接中止。先在当前终端临时设置 `PYTHONUTF8=1`（或删除该变量），再运行 `envcheckup --fix` 修正用户级的值。
 
 **`--fix` 会不会改坏环境？**
-它只做四项保守修改，全部备份在 `~/.envcheckup/backups/`，可用 `--revert` 回滚；不会安装软件、不会改系统级 `PATH`，也不会改 Windows 注册表策略。
+它只做四项保守修改，全部备份在 `~/.envcheckup/backups/`，可用 `--revert` 回滚；不会安装软件、不会改系统级 `PATH`，也不会改 Windows 注册表策略。`--revert` 会恢复备份中保存的值，并覆盖你在 `--fix` 之后对这些设置的后续修改。
+
+**我运行了 `--fix`，当前终端怎么还显示警告？**
+环境变量改动只对新终端生效，工具无法修改已经打开的 shell 的环境。请打开新终端再运行 `envcheckup`——检查读取的是当前进程环境，这是有意为之；Git 设置则立即生效。
 
 **体检报告可以公开分享吗？**
 代理凭据和密钥不会出现在输出中，但报告包含系统/工具版本、Git 身份和路径。公开发到 issue 前请先自己检查一遍。

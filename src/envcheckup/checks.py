@@ -29,10 +29,6 @@ except ImportError:  # pragma: no cover - Python 3.9/3.10
 # ---------------------------------------------------------------------------
 
 
-def _truthy(value: str | None) -> bool:
-    return value is not None and value.strip().lower() not in ("", "0", "false", "no", "off")
-
-
 def _shorten(text: str, limit: int = 48) -> str:
     if len(text) <= limit:
         return text
@@ -86,17 +82,43 @@ def check_encoding(probe: Probe) -> list[Finding]:
             findings.append(Finding("encoding", "acp_legacy", "info", {"cp": acp}))
 
     utf8_value = env_get(probe.env, "PYTHONUTF8")
-    if _truthy(utf8_value):
+    stored_utf8 = probe.read_user_env("PYTHONUTF8") if probe.is_windows else None
+    if stored_utf8 is not None and stored_utf8 not in ("", "0", "1"):
+        # A broken persisted value stops every new Python process from starting.
         findings.append(
-            Finding("encoding", "utf8_env_ok", "ok", {"detail": f"PYTHONUTF8={utf8_value.strip()}"})
+            Finding(
+                "encoding",
+                "utf8_env_invalid",
+                "fail",
+                {"value": _shorten(stored_utf8, 32)},
+                fix_id="python_utf8",
+            )
         )
     else:
-        findings.append(Finding("encoding", "utf8_env_missing", "warn", fix_id="python_utf8"))
+        effective = utf8_value if utf8_value not in (None, "") else stored_utf8
+        if effective == "1":
+            code = "utf8_env_ok" if effective == utf8_value else "utf8_env_ok_pending"
+            findings.append(Finding("encoding", code, "ok", {"detail": "PYTHONUTF8=1"}))
+        elif effective is None or effective == "":
+            findings.append(Finding("encoding", "utf8_env_missing", "warn", fix_id="python_utf8"))
+        elif effective == "0":
+            findings.append(Finding("encoding", "utf8_env_disabled", "warn", fix_id="python_utf8"))
+        else:
+            # CPython only accepts "1" or "0"; any other non-empty value aborts startup.
+            findings.append(
+                Finding(
+                    "encoding",
+                    "utf8_env_invalid",
+                    "fail",
+                    {"value": _shorten(effective, 32)},
+                    fix_id="python_utf8",
+                )
+            )
 
     io_encoding = env_get(probe.env, "PYTHONIOENCODING")
     if io_encoding and io_encoding.strip():
         encoding = io_encoding.strip().lower().split(":", 1)[0].strip()
-        if encoding not in ("utf-8", "utf8", "utf_8"):
+        if encoding and encoding not in ("utf-8", "utf8", "utf_8"):
             findings.append(
                 Finding(
                     "encoding",
@@ -428,6 +450,8 @@ def _no_proxy_covers_local(no_proxy: str | None) -> bool:
         for prefix in ("localhost", "127.0.0.1", "::1", "[::1]"):
             if item == prefix or item.startswith(prefix + ":"):
                 return True
+        if item in (".localhost", "*.localhost"):
+            return True
     return False
 
 
@@ -468,7 +492,7 @@ def check_proxy(probe: Probe) -> list[Finding]:
             expanded = str(probe.home) + expanded[1:]
         display = _display_path(expanded, probe.home)
         try:
-            exists = Path(expanded).exists()
+            exists = Path(expanded).is_file()
         except OSError:
             exists = False
         if exists:

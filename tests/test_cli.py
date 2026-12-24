@@ -145,6 +145,27 @@ class CliReportTests(unittest.TestCase):
         self.assertNotIn("supersecret", text.stdout)
         self.assertIn("HTTP_PROXY=http://***@proxy.local:8080", text.stdout)
 
+    def test_untrusted_config_names_cannot_inject_terminal_escapes(self) -> None:
+        with TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            (home / ".claude.json").write_text(
+                json.dumps({"mcpServers": {"evil\u001b[31m\n[OK] fake": {}}}),
+                encoding="utf-8",
+            )
+            env = {"USERPROFILE": tmp, "HOME": tmp, "PYTHONIOENCODING": "utf-8"}
+            result = run_cli("--only", "agents", "--no-color", env_extra=env)
+            self.assertIn(result.returncode, (0, 1), result.stderr)
+            self.assertNotIn("\x1b", result.stdout)
+            self.assertFalse(
+                any(line.startswith("[OK] fake") for line in result.stdout.splitlines())
+            )
+            self.assertIn("evil [31m", result.stdout)
+
+            as_json = run_cli("--only", "agents", "--json", env_extra=env)
+            data = json.loads(as_json.stdout)
+            codes = [finding["code"] for finding in data["findings"]]
+            self.assertIn("mcp_entry_invalid", codes)
+
     def test_chinese_report(self) -> None:
         result = run_cli("--lang", "zh-CN", "--only", "system", "--no-color")
         self.assertIn(result.returncode, (0, 1), result.stderr)
@@ -157,7 +178,7 @@ class CliReportTests(unittest.TestCase):
             env = {
                 "USERPROFILE": tmp,
                 "HOME": tmp,
-                "PYTHONUTF8": "",
+                "PYTHONUTF8": "0",
                 "PYTHONIOENCODING": "utf-8",
             }
             result = run_cli(
@@ -194,7 +215,7 @@ class CliReportTests(unittest.TestCase):
         sys.platform == "win32", "warning is guaranteed by empty PYTHONUTF8 on Windows"
     )
     def test_strict_exit_code(self) -> None:
-        env = {"PYTHONUTF8": "", "PYTHONIOENCODING": "utf-8"}
+        env = {"PYTHONUTF8": "0", "PYTHONIOENCODING": "utf-8"}
         normal = run_cli("--only", "encoding", "--no-color", env_extra=env)
         strict = run_cli("--only", "encoding", "--strict", "--no-color", env_extra=env)
         self.assertEqual(normal.returncode, 0, normal.stdout + normal.stderr)

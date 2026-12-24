@@ -36,6 +36,13 @@ def _paint(text: str, color_key: str | None, color: bool) -> str:
     return f"{_ANSI[color_key]}{text}{_ANSI['reset']}"
 
 
+def sanitize_text(text: str) -> str:
+    """Replace C0/C1 control characters so untrusted values cannot inject terminal escapes."""
+    if not any(ord(ch) < 32 or 127 <= ord(ch) <= 159 for ch in text):
+        return text
+    return "".join(" " if (ord(ch) < 32 or 127 <= ord(ch) <= 159) else ch for ch in text)
+
+
 def _enable_windows_vt() -> bool:
     """Turn on ANSI escape processing for the current Windows console."""
     try:
@@ -115,15 +122,16 @@ def _fixed_section(
         lines.append("  " + i18n.ui("ui_nothing_to_fix", lang))
     for result in fix_results:
         title, hint = fix_line(result, lang)
+        title = sanitize_text(title)
         label = f"[{i18n.ui('ui_status_' + result.status, lang)}]"
         lines.append(f"  {_paint(label, _STATUS_COLORS.get(result.status), color)} {title}")
         if hint and result.status == "failed":
             prefix = i18n.ui("ui_hint_prefix", lang)
-            lines.append(_HINT_INDENT + _paint(prefix + hint, "dim", color))
+            lines.append(_HINT_INDENT + _paint(prefix + sanitize_text(hint), "dim", color))
     if dry_run:
         lines.append("  " + i18n.ui("ui_dry_run", lang))
     elif backup_path is not None:
-        lines.append("  " + i18n.ui("ui_backup_saved", lang, path=str(backup_path)))
+        lines.append("  " + i18n.ui("ui_backup_saved", lang, path=sanitize_text(str(backup_path))))
     return lines
 
 
@@ -141,15 +149,17 @@ def render_text(
     lines: list[str] = [
         f"envcheckup {__version__} | {i18n.ui('ui_tagline', lang)}",
         (
-            f"{i18n.ui('ui_os', lang)}: {context.get('os', '')} | "
-            f"{i18n.ui('ui_python', lang)}: {context.get('python', '')} | "
-            f"{i18n.ui('ui_terminal', lang)}: {context.get('terminal', '')}"
+            f"{i18n.ui('ui_os', lang)}: {sanitize_text(str(context.get('os', '')))} | "
+            f"{i18n.ui('ui_python', lang)}: {sanitize_text(str(context.get('python', '')))} | "
+            f"{i18n.ui('ui_terminal', lang)}: {sanitize_text(str(context.get('terminal', '')))}"
         ),
         "",
     ]
 
     for finding in findings:
         title, hint = i18n.message(finding.code, lang, finding.params)
+        title = sanitize_text(title)
+        hint = sanitize_text(hint) if hint else None
         label = "[" + i18n.ui(_SEVERITY_KEYS.get(finding.severity, "ui_sev_info"), lang) + "]"
         severity = _paint(label, _SEVERITY_COLORS.get(finding.severity), color)
         check = _paint(f"{finding.check:<8}", "dim", color)
@@ -255,14 +265,14 @@ def render_json(
 def render_revert_text(
     results: list[RevertResult], path: Any, lang: str, color: bool = False
 ) -> str:
-    lines = [i18n.ui("ui_revert_header", lang, path=str(path))]
+    lines = [i18n.ui("ui_revert_header", lang, path=sanitize_text(str(path)))]
     for result in results:
         action = i18n.ui(
             "ui_action_restored" if result.action == "restored" else "ui_action_removed", lang
         )
         kind = i18n.ui("ui_kind_env" if result.kind == "env" else "ui_kind_git", lang)
         lines.append(
-            f"  {_paint('[' + action + ']', 'green' if result.action == 'restored' else 'cyan', color)} {kind} {result.target}"
+            f"  {_paint('[' + action + ']', 'green' if result.action == 'restored' else 'cyan', color)} {kind} {sanitize_text(result.target)}"
         )
     lines.append(i18n.ui("ui_restored_count", lang, count=len(results)))
     return "\n".join(lines) + "\n"

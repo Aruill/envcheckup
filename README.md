@@ -46,7 +46,7 @@ pipx install .
 ### From a GitHub Release wheel
 
 ```powershell
-py -m pip install https://github.com/Aruill/envcheckup/releases/download/v0.2.0/envcheckup-0.2.0-py3-none-any.whl
+py -m pip install https://github.com/Aruill/envcheckup/releases/download/v0.2.1/envcheckup-0.2.1-py3-none-any.whl
 ```
 
 A PyPI release is planned; until then use the source or wheel installs above.
@@ -68,7 +68,7 @@ envcheckup --list-checks
 Real output from Windows 11 with Python 3.13 (some lines removed for brevity):
 
 ```text
-envcheckup 0.2.0 | environment checkup for AI coding agents
+envcheckup 0.2.1 | environment checkup for AI coding agents
 OS: Windows-11-10.0.26300-SP0 | Python: 3.13.17 | Terminal: Windows console
 
   [WARN] system    Console output code page is 936, not UTF-8.
@@ -132,6 +132,7 @@ Notes:
 - Never prints tokens, API keys, proxy passwords, environment variable values, or config file contents.
 - Proxy URLs are shown in redacted form such as `HTTPS_PROXY=http://***@proxy.local:8080`; paths and queries are omitted.
 - MCP checks only report server names and whether `command` / `url` is present — not their values.
+- Text output replaces control characters in untrusted values (MCP server names, paths, Git identity), so terminal escape sequences cannot be injected or forge output lines.
 - Reports do include OS version, tool versions, Git identity, and file paths; review the output before pasting it into a public issue.
 
 ## CLI reference
@@ -166,7 +167,7 @@ Notes:
 ```json
 {
   "tool": "envcheckup",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "generated_at": "2026-12-25T01:45:00Z",
   "language": "en",
   "context": {
@@ -222,10 +223,16 @@ The test suite uses only `unittest` and includes isolated integration tests for 
 Yes for diagnostics. PowerShell policy, Windows code page, long path, and user `PATH` checks/fixes are Windows-specific; on macOS and Linux those are skipped or reported as not applicable.
 
 **Why set `PYTHONUTF8=1`?**
-Python's UTF-8 mode (PEP 540) makes Python use UTF-8 for files and I/O instead of the legacy Windows code page (e.g. GBK), which prevents `UnicodeEncodeError` when agent tools print Chinese text or emoji.
+Python's UTF-8 mode (PEP 540) makes Python use UTF-8 for files and I/O instead of the legacy Windows code page (e.g. GBK), which prevents `UnicodeEncodeError` when agent tools print Chinese text or emoji. Note that this also changes the default encoding of `open()` for text files: legacy scripts that rely on the system code page (GBK) for file I/O may need an explicit `encoding=`. You can undo the change with `envcheckup --revert`.
+
+**Python no longer starts after I set `PYTHONUTF8=true`?**
+CPython only accepts `1` and `0`; any other non-empty value (including `true`, `yes`, or ` 1`) makes it abort at startup. In the current terminal set `PYTHONUTF8=1` (or remove the variable), then run `envcheckup --fix` to repair the user-level value.
 
 **Can `--fix` break my setup?**
-It only makes four conservative changes, all backed up in `~/.envcheckup/backups/` and reversible with `--revert`. It never installs software, edits the system `PATH`, or changes Windows registry policies.
+It only makes four conservative changes, all backed up in `~/.envcheckup/backups/` and reversible with `--revert`. It never installs software, edits the system `PATH`, or changes Windows registry policies. `--revert` restores the values saved in the backup and will overwrite any later changes you made to those same settings.
+
+**I ran `--fix` but my current terminal still shows a warning. Why?**
+Environment variable changes apply to new terminals only; the tool cannot change the environment of an already-open shell. Open a new terminal and re-run `envcheckup` — checks read the current process environment on purpose. Git settings take effect immediately.
 
 **Is it safe to share the report?**
 Proxy credentials and secrets are never printed, but reports include OS/tool versions, Git identity, and paths. Read the output before posting it publicly.

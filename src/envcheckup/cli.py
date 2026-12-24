@@ -27,6 +27,7 @@ from .render import (
     render_revert_json,
     render_revert_text,
     render_text,
+    sanitize_text,
     should_color,
 )
 
@@ -92,7 +93,7 @@ def _write_stream(stream: TextIO, text: str) -> None:
 
 
 def _error(message: str, code: int = 2) -> int:
-    _write_stream(sys.stderr, f"envcheckup: error: {message}\n")
+    _write_stream(sys.stderr, f"envcheckup: error: {sanitize_text(message)}\n")
     return code
 
 
@@ -241,7 +242,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     except Exception as exc:  # pragma: no cover - last-resort guard
         lang = _prescan_lang(raw_argv)
         message = i18n.ui("err_internal", lang, error=f"{type(exc).__name__}: {exc}")
-        _write_stream(sys.stderr, f"envcheckup: error: {message}\n")
+        _write_stream(sys.stderr, f"envcheckup: error: {sanitize_text(message)}\n")
         return 1
 
 

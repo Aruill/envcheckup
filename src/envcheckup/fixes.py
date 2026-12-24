@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import os
 import sys
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -62,7 +63,7 @@ class Change:
         if new_value is not None and not isinstance(new_value, str):
             raise ValueError("invalid new_value")
         reg_type = data.get("reg_type")
-        if reg_type is not None and not isinstance(reg_type, int):
+        if reg_type is not None and (isinstance(reg_type, bool) or reg_type not in (1, 2)):
             raise ValueError("invalid reg_type")
         return cls(
             kind=kind,
@@ -82,6 +83,12 @@ FIX_DESC_CODES: dict[str, str] = {
     "git_quotepath": "fixdesc_git_quotepath",
 }
 
+# Only changes produced by envcheckup fixes may be restored from a backup file.
+ALLOWED_REVERT_TARGETS: dict[str, frozenset[str]] = {
+    "env": frozenset({"pythonutf8", "path"}),
+    "git": frozenset({"core.longpaths", "core.quotepath"}),
+}
+
 
 def default_backup_dir(home: Path) -> Path:
     """Return the directory where backups are stored."""
@@ -91,10 +98,6 @@ def default_backup_dir(home: Path) -> Path:
 def _clean(error: Any) -> str:
     text = " ".join(str(error).split())
     return (text[:157] + "...") if len(text) > 160 else (text or "unknown error")
-
-
-def _truthy(value: str | None) -> bool:
-    return value is not None and value.strip().lower() not in ("", "0", "false", "no", "off")
 
 
 def write_backup(backup_dir: Path, changes: list[Change]) -> Path:
@@ -123,6 +126,8 @@ def _write_payload(path: Path, changes: list[Change]) -> None:
     tmp = path.with_suffix(".tmp")
     tmp.write_text(text, encoding="utf-8")
     tmp.replace(path)
+    with contextlib.suppress(OSError):
+        os.chmod(path, 0o600)
 
 
 def latest_backup(backup_dir: Path) -> Path | None:
@@ -176,7 +181,8 @@ def _plan_fix(fix_id: str, probe: Probe) -> tuple[list[Change], dict[str, Any]]:
     """Return ``(changes, description_params)`` for *fix_id* (empty if nothing to do)."""
     if fix_id == "python_utf8":
         old = probe.read_user_env("PYTHONUTF8")
-        if old is not None and _truthy(old):
+        # CPython only accepts exactly "1" or "0"; anything else aborts startup.
+        if old == "1":
             return [], {}
         return [Change("env", "PYTHONUTF8", old is not None, old, "1")], {}
 
@@ -275,9 +281,18 @@ def restore_change(probe: Probe, change: Change) -> RevertResult:
     raise ProbeError(f"unknown change kind: {change.kind}")
 
 
+def _validate_revert_changes(changes: list[Change]) -> None:
+    """Reject backup entries that envcheckup would never produce."""
+    for change in changes:
+        allowed = ALLOWED_REVERT_TARGETS.get(change.kind, frozenset())
+        if change.target.lower() not in allowed:
+            raise BackupError(f"unsupported change target: {change.kind}:{change.target}")
+
+
 def revert_from_file(probe: Probe, path: Path) -> list[RevertResult]:
     """Restore every change listed in the backup at *path*."""
     changes = load_backup(path)
+    _validate_revert_changes(changes)
     results: list[RevertResult] = []
     for change in changes:
         try:
