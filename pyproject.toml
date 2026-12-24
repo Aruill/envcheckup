@@ -1,0 +1,66 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "envcheckup"
+version = "0.1.0"
+description = "Environment checkup for AI coding agents: diagnose Windows, encoding, PATH, tools, Git, proxy, and agent config issues, with safe reversible fixes."
+readme = "README.md"
+requires-python = ">=3.9"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Aruill" }]
+keywords = [
+    "ai-agents",
+    "windows",
+    "cli",
+    "developer-tools",
+    "diagnostics",
+    "environment",
+    "i18n",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Quality Assurance",
+    "Topic :: System :: Systems Administration",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/Aruill/envcheckup"
+Repository = "https://github.com/Aruill/envcheckup"
+Changelog = "https://github.com/Aruill/envcheckup/blob/main/CHANGELOG.md"
+Issues = "https://github.com/Aruill/envcheckup/issues"
+
+[project.scripts]
+envcheckup = "envcheckup.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py39"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+ignore = [
+    "E501",  # long message strings are intentional
+    "UP035",  # typing.Mapping/Sequence stay valid on Python 3.9
+    "RUF001",  # Chinese full-width punctuation is intentional in localized text
+    "RUF002",
+    "RUF003",
+]
