@@ -14,7 +14,8 @@ from tempfile import TemporaryDirectory
 from _support import ROOT, SRC
 
 from envcheckup import __version__
-from envcheckup.models import CHECK_IDS
+from envcheckup.cli import _exit_code
+from envcheckup.models import CHECK_IDS, Finding
 
 CLEAN_PROXY_ENV = {
     "HTTP_PROXY": "",
@@ -46,6 +47,20 @@ def run_cli(*args: str, env_extra: dict[str, str] | None = None, timeout: int = 
         timeout=timeout,
         check=False,
     )
+
+
+class ExitCodeUnitTests(unittest.TestCase):
+    def test_exit_code_helper(self) -> None:
+        ok = [Finding("system", "console_utf8_ok", "ok")]
+        info = [Finding("git", "git_unavailable", "info")]
+        warn = [Finding("encoding", "utf8_env_missing", "warn")]
+        fail = [Finding("path", "path_empty_all", "fail")]
+        self.assertEqual(_exit_code(ok), 0)
+        self.assertEqual(_exit_code(info), 0)
+        self.assertEqual(_exit_code(warn), 0)
+        self.assertEqual(_exit_code(warn, strict=True), 1)
+        self.assertEqual(_exit_code(fail), 1)
+        self.assertEqual(_exit_code(ok, fix_failed=True), 1)
 
 
 class CliBasicsTests(unittest.TestCase):

@@ -93,6 +93,19 @@ def check_encoding(probe: Probe) -> list[Finding]:
     else:
         findings.append(Finding("encoding", "utf8_env_missing", "warn", fix_id="python_utf8"))
 
+    io_encoding = env_get(probe.env, "PYTHONIOENCODING")
+    if io_encoding and io_encoding.strip():
+        encoding = io_encoding.strip().lower().split(":", 1)[0].strip()
+        if encoding not in ("utf-8", "utf8", "utf_8"):
+            findings.append(
+                Finding(
+                    "encoding",
+                    "pythonioencoding_non_utf8",
+                    "warn",
+                    {"value": _shorten(io_encoding.strip(), 32)},
+                )
+            )
+
     if not probe.is_windows:
         locale_value = ""
         for key in ("LC_ALL", "LC_CTYPE", "LANG"):
@@ -251,8 +264,43 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
 )
 
 
+def _check_npm_global_bin(probe: Probe) -> list[Finding]:
+    """Warn when npm's global bin folder exists but is missing from PATH."""
+    resolved = probe.which("npm")
+    if not resolved:
+        return []
+    result = probe.run([resolved, "config", "get", "prefix"], timeout=8)
+    if result is None or result.returncode != 0:
+        return []
+    lines = [line.strip() for line in (result.stdout or "").splitlines() if line.strip()]
+    if not lines:
+        return []
+    prefix = lines[-1]
+    try:
+        if not Path(prefix).is_absolute():
+            return []
+    except OSError:
+        return []
+    bin_dir = prefix if probe.is_windows else str(Path(prefix) / "bin")
+    try:
+        if not Path(bin_dir).is_dir():
+            return []
+    except OSError:
+        return []
+    path_value = env_get(probe.env, "PATH") or ""
+    path_keys = {
+        normalize_path_entry(entry, probe.env, probe.platform)
+        for entry in path_value.split(probe.path_sep)
+        if entry.strip()
+    }
+    if normalize_path_entry(bin_dir, probe.env, probe.platform) in path_keys:
+        return []
+    return [Finding("tools", "npm_bin_not_in_path", "warn", {"dir": _shorten(str(bin_dir), 64)})]
+
+
 def check_tools(probe: Probe) -> list[Finding]:
     findings: list[Finding] = []
+    npm_found = False
     for spec in TOOL_SPECS:
         commands = list(spec.commands)
         if spec.id == "python" and not probe.is_windows:
@@ -269,6 +317,8 @@ def check_tools(probe: Probe) -> list[Finding]:
                 )
             )
             continue
+        if spec.id == "npm":
+            npm_found = True
         version, _command = found
         display = version_str(version)
         if spec.min_version and version[: len(spec.min_version)] < spec.min_version:
@@ -289,6 +339,8 @@ def check_tools(probe: Probe) -> list[Finding]:
             findings.append(
                 Finding("tools", "tool_ok", "ok", {"tool": spec.id, "version": display})
             )
+    if npm_found:
+        findings.extend(_check_npm_global_bin(probe))
     return findings
 
 
@@ -363,6 +415,22 @@ def _parse_proxy(value: str) -> tuple[str, bool] | None:
     return display, has_credentials
 
 
+def _no_proxy_covers_local(no_proxy: str | None) -> bool:
+    """Return True when NO_PROXY covers localhost, 127.0.0.1, or ::1 (or '*')."""
+    if not no_proxy:
+        return False
+    for raw in no_proxy.split(","):
+        item = raw.strip().lower()
+        if not item:
+            continue
+        if item == "*":
+            return True
+        for prefix in ("localhost", "127.0.0.1", "::1", "[::1]"):
+            if item == prefix or item.startswith(prefix + ":"):
+                return True
+    return False
+
+
 def check_proxy(probe: Probe) -> list[Finding]:
     findings: list[Finding] = []
     configured: list[str] = []
@@ -385,6 +453,8 @@ def check_proxy(probe: Probe) -> list[Finding]:
         findings.append(
             Finding("proxy", "proxy_configured", "info", {"detail": ", ".join(configured)})
         )
+        if not _no_proxy_covers_local(env_get(probe.env, "NO_PROXY")):
+            findings.append(Finding("proxy", "proxy_no_localhost", "warn"))
     for var in credential_vars:
         findings.append(Finding("proxy", "proxy_credentials", "info", {"var": var}))
 

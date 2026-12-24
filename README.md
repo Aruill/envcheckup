@@ -46,7 +46,7 @@ pipx install .
 ### From a GitHub Release wheel
 
 ```powershell
-py -m pip install https://github.com/Aruill/envcheckup/releases/download/v0.1.0/envcheckup-0.1.0-py3-none-any.whl
+py -m pip install https://github.com/Aruill/envcheckup/releases/download/v0.2.0/envcheckup-0.2.0-py3-none-any.whl
 ```
 
 A PyPI release is planned; until then use the source or wheel installs above.
@@ -68,7 +68,7 @@ envcheckup --list-checks
 Real output from Windows 11 with Python 3.13 (some lines removed for brevity):
 
 ```text
-envcheckup 0.1.0 | environment checkup for AI coding agents
+envcheckup 0.2.0 | environment checkup for AI coding agents
 OS: Windows-11-10.0.26300-SP0 | Python: 3.13.17 | Terminal: Windows console
 
   [WARN] system    Console output code page is 936, not UTF-8.
@@ -94,11 +94,11 @@ Run `envcheckup --fix` to apply safe fixes.
 | ID | What it checks | Automatic fix |
 | --- | --- | --- |
 | `system` | OS and console output code page (UTF-8 / 65001 readiness) | — |
-| `encoding` | Python UTF-8 mode (`PYTHONUTF8`), Windows system code page (ACP), POSIX locale | Set user env var `PYTHONUTF8=1` |
+| `encoding` | Python UTF-8 mode (`PYTHONUTF8`), non-UTF-8 `PYTHONIOENCODING`, Windows system code page (ACP), POSIX locale | Set user env var `PYTHONUTF8=1` |
 | `path` | Duplicate entries, empty entries, stale folders, PATH length | Remove duplicates/empty entries from your user `Path` (Windows) |
-| `tools` | `git`, `python`, `node`, `npm`, `uv`, `gh` presence and versions (flags outdated Python < 3.10 / Node < 20) | — (prints install hints) |
+| `tools` | `git`, `python`, `node`, `npm`, `uv`, `gh` presence and versions (flags outdated Python < 3.10 / Node < 20); warns when npm's global bin folder is missing from `PATH` | — (prints install hints) |
 | `git` | `user.name` / `user.email`, `core.longpaths` (Windows), `core.quotepath`, `core.autocrlf` | `core.longpaths=true`, `core.quotepath=false` |
-| `proxy` | `HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY` validity (credentials redacted), CA bundle variables point to existing files | — |
+| `proxy` | `HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY` validity (credentials redacted), `NO_PROXY` coverage of localhost, CA bundle variables point to existing files | — |
 | `agents` | `opencode` / `codex` / `claude` CLIs; OpenCode JSONC, Codex TOML, Claude Code JSON configs and MCP entries | — |
 | `shell` | PowerShell execution policy, Windows `LongPathsEnabled`, Windows Terminal presence | — |
 
@@ -156,7 +156,7 @@ Notes:
 | Code | Meaning |
 | --- | --- |
 | `0` | No failures (warnings and infos allowed) |
-| `1` | At least one failure (or a warning when `--strict` is used); also runtime errors such as a failed revert |
+| `1` | At least one failure, a requested `--fix` that failed, a warning when `--strict` is used, or a runtime error such as a failed revert |
 | `2` | Usage error (unknown check, invalid language, conflicting flags) |
 
 ### JSON output
@@ -166,7 +166,7 @@ Notes:
 ```json
 {
   "tool": "envcheckup",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "generated_at": "2026-12-25T01:45:00Z",
   "language": "en",
   "context": {

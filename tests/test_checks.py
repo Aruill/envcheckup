@@ -7,6 +7,7 @@ import os
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from unittest import mock
 
 from _support import FakeGit, MemoryStore, make_probe
@@ -123,6 +124,21 @@ class SystemAndEncodingTests(unittest.TestCase):
             probe = make_probe(Path(tmp), platform_name="linux", env={})
             non_utf8 = by_code(checks.check_encoding(probe), "locale_non_utf8")[0]
             self.assertEqual(non_utf8.params["detail"], "LANG is not set")
+
+    def test_encoding_non_utf8_pythonioencoding_is_warned(self) -> None:
+        with TemporaryDirectory() as tmp:
+            probe = make_probe(Path(tmp), env={"PYTHONUTF8": "1", "PYTHONIOENCODING": "gbk"})
+            probe.system_acp = lambda: 65001  # type: ignore[method-assign]
+            findings = checks.check_encoding(probe)
+            warned = by_code(findings, "pythonioencoding_non_utf8")[0]
+            self.assertEqual(warned.severity, "warn")
+            self.assertEqual(warned.params["value"], "gbk")
+            self.assertIsNone(warned.fix_id)
+
+            for value in ("utf-8", "UTF-8:replace", "utf8"):
+                probe = make_probe(Path(tmp), env={"PYTHONUTF8": "1", "PYTHONIOENCODING": value})
+                probe.system_acp = lambda: 65001  # type: ignore[method-assign]
+                self.assertNotIn("pythonioencoding_non_utf8", codes(checks.check_encoding(probe)))
 
 
 class PathTests(unittest.TestCase):
@@ -303,6 +319,47 @@ class ToolsTests(unittest.TestCase):
             git_missing = next(f for f in findings if f.params.get("tool") == "git")
             self.assertIn("https://", git_missing.params["install"])
 
+    def test_npm_global_bin_missing_from_path(self) -> None:
+        with TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            prefix = tmp_path / "npm-prefix"
+            prefix.mkdir()
+            versions = {
+                "git": ((2, 56, 0), "git"),
+                "npm": ((10, 8, 2), "npm"),
+            }
+            probe = make_probe(tmp_path, which_names={"git", "npm"})
+            probe.tool_version = lambda commands: versions.get(  # type: ignore[method-assign]
+                commands[0]
+            )
+            probe.run = lambda cmd, timeout=5: SimpleNamespace(  # type: ignore[method-assign]
+                returncode=0, stdout=str(prefix) + "\n", stderr=""
+            )
+            findings = checks.check_tools(probe)
+            warned = by_code(findings, "npm_bin_not_in_path")[0]
+            self.assertEqual(warned.severity, "warn")
+            self.assertIn("npm-prefix", warned.params["dir"])
+
+            probe_on_path = make_probe(
+                tmp_path, env={"PATH": str(prefix) + ";"}, which_names={"npm"}
+            )
+            probe_on_path.tool_version = lambda commands: (  # type: ignore[method-assign]
+                ((10, 8, 2), "npm") if commands[0] == "npm" else None
+            )
+            probe_on_path.run = lambda cmd, timeout=5: SimpleNamespace(  # type: ignore[method-assign]
+                returncode=0, stdout=str(prefix) + "\n", stderr=""
+            )
+            self.assertNotIn("npm_bin_not_in_path", codes(checks.check_tools(probe_on_path)))
+
+            probe_failed = make_probe(tmp_path, which_names={"npm"})
+            probe_failed.tool_version = lambda commands: (  # type: ignore[method-assign]
+                ((10, 8, 2), "npm") if commands[0] == "npm" else None
+            )
+            probe_failed.run = lambda cmd, timeout=5: SimpleNamespace(  # type: ignore[method-assign]
+                returncode=1, stdout="", stderr="error"
+            )
+            self.assertNotIn("npm_bin_not_in_path", codes(checks.check_tools(probe_failed)))
+
 
 class ProxyTests(unittest.TestCase):
     def test_credentials_are_redacted_and_invalid_reported(self) -> None:
@@ -361,6 +418,35 @@ class ProxyTests(unittest.TestCase):
         self.assertEqual(
             checks._parse_proxy("http://u:p@[::1]:8080"), ("http://***@[::1]:8080", True)
         )
+
+    def test_proxy_without_local_no_proxy_is_warned(self) -> None:
+        with TemporaryDirectory() as tmp:
+            base = {"HTTPS_PROXY": "http://proxy.local:8080"}
+            probe = make_probe(Path(tmp), platform_name="linux", env=base)
+            findings = checks.check_proxy(probe)
+            self.assertIn("proxy_no_localhost", codes(findings))
+            self.assertEqual(by_code(findings, "proxy_no_localhost")[0].severity, "warn")
+
+            for value in (
+                "localhost,127.0.0.1,::1",
+                "*",
+                "example.com,localhost:3000",
+                "127.0.0.1,example.com",
+                "[::1]:8080",
+            ):
+                probe = make_probe(
+                    Path(tmp), platform_name="linux", env={**base, "NO_PROXY": value}
+                )
+                self.assertNotIn("proxy_no_localhost", codes(checks.check_proxy(probe)), value)
+
+            probe = make_probe(
+                Path(tmp), platform_name="linux", env={**base, "NO_PROXY": "example.com"}
+            )
+            self.assertIn("proxy_no_localhost", codes(checks.check_proxy(probe)))
+
+            # Without a configured proxy, NO_PROXY coverage is irrelevant.
+            probe = make_probe(Path(tmp), platform_name="linux", env={"NO_PROXY": "example.com"})
+            self.assertNotIn("proxy_no_localhost", codes(checks.check_proxy(probe)))
 
 
 class AgentTests(unittest.TestCase):

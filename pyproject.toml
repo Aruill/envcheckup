@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "envcheckup"
-version = "0.1.0"
+version = "0.2.0"
 description = "Environment checkup for AI coding agents: diagnose Windows, encoding, PATH, tools, Git, proxy, and agent config issues, with safe reversible fixes."
 readme = "README.md"
 requires-python = ">=3.9"

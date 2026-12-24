@@ -147,6 +147,14 @@ def _run_revert(args: argparse.Namespace, lang: str, color: bool) -> int:
     return 0
 
 
+def _exit_code(findings: list[Finding], strict: bool = False, fix_failed: bool = False) -> int:
+    """Return 1 for failures, --strict warnings, or a failed --fix request."""
+    counts = summarize(findings)
+    if counts["fail"] > 0 or (strict and counts["warn"] > 0) or fix_failed:
+        return 1
+    return 0
+
+
 def _run(argv: list[str]) -> int:
     prescanned_lang = _prescan_lang(argv)
     parser = build_parser(prescanned_lang)
@@ -217,10 +225,8 @@ def _run(argv: list[str]) -> int:
         )
     _write_stream(sys.stdout, output)
 
-    counts = summarize(findings)
-    if counts["fail"] > 0 or (args.strict and counts["warn"] > 0):
-        return 1
-    return 0
+    fix_failed = any(result.status == "failed" for result in (fix_results or []))
+    return _exit_code(findings, strict=args.strict, fix_failed=fix_failed)
 
 
 def main(argv: Sequence[str] | None = None) -> int:

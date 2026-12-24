@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-25
+
+### Added
+
+- `encoding`: warn when `PYTHONIOENCODING` is set to a non-UTF-8 value, which overrides Python's UTF-8 output and can bring back GBK garbling.
+- `proxy`: warn when a proxy is configured but `NO_PROXY` does not cover `localhost`, `127.0.0.1`, or `::1` (local MCP servers and local model APIs may fail through the proxy).
+- `tools`: warn when npm's global bin folder exists but is not on `PATH` (globally installed agent CLIs such as `codex`, `claude`, or `opencode` would not be found).
+
+### Changed
+
+- `--fix` now exits with code 1 when any requested fix fails, so scripts can detect partial failures.
+
 ## [0.1.0] - 2026-12-25
 
 ### Added

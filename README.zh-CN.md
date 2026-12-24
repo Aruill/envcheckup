@@ -46,7 +46,7 @@ pipx install .
 ### 从 GitHub Release 的 wheel 安装
 
 ```powershell
-py -m pip install https://github.com/Aruill/envcheckup/releases/download/v0.1.0/envcheckup-0.1.0-py3-none-any.whl
+py -m pip install https://github.com/Aruill/envcheckup/releases/download/v0.2.0/envcheckup-0.2.0-py3-none-any.whl
 ```
 
 PyPI 发布正在计划中；在此之前请使用上面的源码安装或 wheel 安装。
@@ -68,7 +68,7 @@ envcheckup --list-checks
 以下为 Windows 11 + Python 3.13 的真实输出（为简洁删除了部分行）：
 
 ```text
-envcheckup 0.1.0 | AI 编程 Agent 开发环境体检
+envcheckup 0.2.0 | AI 编程 Agent 开发环境体检
 系统: Windows-11-10.0.26300-SP0 | Python: 3.13.17 | 终端: Windows console
 
   [警告] system    控制台输出代码页是 936，不是 UTF-8。
@@ -94,11 +94,11 @@ envcheckup 0.1.0 | AI 编程 Agent 开发环境体检
 | ID | 检查内容 | 自动修复 |
 | --- | --- | --- |
 | `system` | 操作系统与控制台输出代码页（是否 UTF-8 / 65001） | — |
-| `encoding` | Python UTF-8 模式（`PYTHONUTF8`）、Windows 系统代码页（ACP）、POSIX 区域设置 | 设置用户环境变量 `PYTHONUTF8=1` |
+| `encoding` | Python UTF-8 模式（`PYTHONUTF8`）、非 UTF-8 的 `PYTHONIOENCODING`、Windows 系统代码页（ACP）、POSIX 区域设置 | 设置用户环境变量 `PYTHONUTF8=1` |
 | `path` | 重复项、空项、失效目录、PATH 长度 | 清理用户 `Path` 中的重复/空项（Windows） |
-| `tools` | `git`、`python`、`node`、`npm`、`uv`、`gh` 是否存在及版本（低于 Python 3.10 / Node 20 会提示） | —（给出安装提示） |
+| `tools` | `git`、`python`、`node`、`npm`、`uv`、`gh` 是否存在及版本（低于 Python 3.10 / Node 20 会提示）；npm 全局 bin 目录不在 `PATH` 时告警 | —（给出安装提示） |
 | `git` | `user.name` / `user.email`、`core.longpaths`（Windows）、`core.quotepath`、`core.autocrlf` | `core.longpaths=true`、`core.quotepath=false` |
-| `proxy` | `HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY` 是否合法（凭据脱敏）、CA 证书变量指向的文件是否存在 | — |
+| `proxy` | `HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY` 是否合法（凭据脱敏）、`NO_PROXY` 是否覆盖本机地址、CA 证书变量指向的文件是否存在 | — |
 | `agents` | `opencode` / `codex` / `claude` CLI；OpenCode JSONC、Codex TOML、Claude Code JSON 配置与 MCP 条目 | — |
 | `shell` | PowerShell 执行策略、Windows `LongPathsEnabled`、是否有 Windows Terminal | — |
 
@@ -156,7 +156,7 @@ envcheckup 0.1.0 | AI 编程 Agent 开发环境体检
 | 退出码 | 含义 |
 | --- | --- |
 | `0` | 无失败项（允许警告与提示） |
-| `1` | 至少一个失败项（或 `--strict` 下的警告）；以及回滚失败等运行时错误 |
+| `1` | 至少一个失败项、`--fix` 有修复项失败、`--strict` 下的警告，或回滚失败等运行时错误 |
 | `2` | 用法错误（未知检查项、不支持的语言、冲突参数等） |
 
 ### JSON 输出
@@ -166,7 +166,7 @@ envcheckup 0.1.0 | AI 编程 Agent 开发环境体检
 ```json
 {
   "tool": "envcheckup",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "generated_at": "2026-12-25T01:45:00Z",
   "language": "zh-CN",
   "context": {

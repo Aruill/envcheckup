@@ -96,6 +96,16 @@ _MESSAGES: dict[str, dict[str, tuple[str, str | None]]] = {
             "优先使用支持 UTF-8 的工具；`envcheckup --fix` 会为 Python 设置 PYTHONUTF8=1。",
         ),
     },
+    "pythonioencoding_non_utf8": {
+        "en": (
+            "PYTHONIOENCODING is set to a non-UTF-8 value ({value}).",
+            "Unset PYTHONIOENCODING or set it to `utf-8` (optionally `utf-8:replace`); a non-UTF-8 value overrides Python's UTF-8 output and can bring back GBK garbling.",
+        ),
+        "zh-CN": (
+            "PYTHONIOENCODING 被设置为非 UTF-8 的值（{value}）。",
+            "取消 PYTHONIOENCODING，或改为 `utf-8`（可写 `utf-8:replace`）；非 UTF-8 值会覆盖 Python 的 UTF-8 输出，导致 GBK 乱码。",
+        ),
+    },
     "locale_utf8": {
         "en": ("Locale looks UTF-8 friendly ({detail}).", None),
         "zh-CN": ("区域设置对 UTF-8 友好（{detail}）。", None),
@@ -210,6 +220,16 @@ _MESSAGES: dict[str, dict[str, tuple[str, str | None]]] = {
             "可用 `{install}` 更新，完成后重开终端。",
         ),
     },
+    "npm_bin_not_in_path": {
+        "en": (
+            "npm's global bin folder is not on PATH: {dir}.",
+            "Add `{dir}` to your user PATH, then reopen the terminal, so globally installed CLIs such as codex, claude, or opencode are found.",
+        ),
+        "zh-CN": (
+            "npm 全局 bin 目录不在 PATH 中：{dir}。",
+            "把 `{dir}` 加入用户 PATH 后重开终端，否则全局安装的 codex、claude、opencode 等 CLI 会找不到。",
+        ),
+    },
     # --- git --------------------------------------------------------------
     "git_unavailable": {
         "en": ("Git is not installed; Git configuration checks were skipped.", None),
@@ -294,6 +314,16 @@ _MESSAGES: dict[str, dict[str, tuple[str, str | None]]] = {
         "zh-CN": (
             "{var} 的 URL 中内嵌了凭据。",
             "请勿泄露该变量；envcheckup 不会打印密码。",
+        ),
+    },
+    "proxy_no_localhost": {
+        "en": (
+            "Proxy is set, but NO_PROXY does not cover localhost (127.0.0.1 / ::1).",
+            "Add `localhost,127.0.0.1,::1` to NO_PROXY so local MCP servers and local model APIs bypass the proxy.",
+        ),
+        "zh-CN": (
+            "已设置代理，但 NO_PROXY 未包含本机地址（localhost / 127.0.0.1 / ::1）。",
+            "在 NO_PROXY 中加入 `localhost,127.0.0.1,::1`，让本地 MCP 服务器与本地模型 API 绕过代理。",
         ),
     },
     "proxy_none": {
